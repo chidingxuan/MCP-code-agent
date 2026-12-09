@@ -1,0 +1,16 @@
+[project]
+name = "mcp-code-agent"
+version = "0.1.0"
+description = "基于 MCP 协议从零构建的受控 Coding Agent（教学与工程实践项目）"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp[cli]>=1.0.0",
+    "openai>=1.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Local secrets & runtime
+.env
+.env.*
+!.env.example
+runtime/
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
