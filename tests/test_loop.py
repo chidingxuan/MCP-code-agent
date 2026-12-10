@@ -16,10 +16,16 @@ from agent.mcp_client import MCPToolClient
 
 
 class _FakeMessage:
-    def __init__(self, content: str | None = None, tool_calls: list | None = None) -> None:
+    def __init__(
+        self,
+        content: str | None = None,
+        tool_calls: list | None = None,
+        finish_reason: str | None = None,
+    ) -> None:
         self.role = "assistant"
         self.content = content
         self.tool_calls = tool_calls
+        self.finish_reason = finish_reason or ("tool_calls" if tool_calls else "stop")
 
     def model_dump(self, exclude_none: bool = True) -> dict:
         data: dict = {"role": self.role}
@@ -53,12 +59,26 @@ class _FakeLLMClient:
         self.recorded_requests: list[dict] = []
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
-    async def _create(self, *, model: str, messages: list[dict], tools: list[dict]):
+    async def _create(
+        self,
+        *,
+        model: str,
+        messages: list[dict],
+        tools: list[dict],
+        max_tokens: int | None = None,
+    ):
         self.recorded_requests.append(
-            {"model": model, "messages": [m.copy() for m in messages], "tools": tools}
+            {
+                "model": model,
+                "messages": [m.copy() for m in messages],
+                "tools": tools,
+                "max_tokens": max_tokens,
+            }
         )
         msg = self._responses.pop(0)
-        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=msg, finish_reason=msg.finish_reason)]
+        )
 
 
 def test_run_agent_direct_answer() -> None:
@@ -145,6 +165,66 @@ def test_run_agent_respects_max_steps() -> None:
             await mcp_client.connect()
             with pytest.raises(RuntimeError, match="最大步骤数"):
                 await run_agent(llm, "deepseek-chat", mcp_client, "无限循环测试", max_steps=2)
+        finally:
+            await mcp_client.close()
+
+    asyncio.run(_run())
+
+
+def test_run_agent_passes_max_tokens_and_rejects_length_truncation() -> None:
+    async def _run() -> None:
+        mcp_client = MCPToolClient(str(PROJECT_ROOT / "servers" / "workspace_server.py"))
+        llm = _FakeLLMClient(
+            [_FakeMessage(content="被截断的一半回答...", finish_reason="length")]
+        )
+        try:
+            await mcp_client.connect()
+            with pytest.raises(RuntimeError, match="max_tokens"):
+                await run_agent(
+                    llm, "deepseek-chat", mcp_client, "输出截断测试", max_tokens=256
+                )
+            assert llm.recorded_requests[0]["max_tokens"] == 256
+        finally:
+            await mcp_client.close()
+
+    asyncio.run(_run())
+
+
+def test_run_agent_rejects_too_many_tool_calls_per_step() -> None:
+    async def _run() -> None:
+        mcp_client = MCPToolClient(str(PROJECT_ROOT / "servers" / "workspace_server.py"))
+        called: list[str] = []
+        original_call_tool = mcp_client.call_tool
+
+        async def _spy_call_tool(name: str, arguments: dict) -> str:
+            called.append(name)
+            return await original_call_tool(name, arguments)
+
+        mcp_client.call_tool = _spy_call_tool  # type: ignore[method-assign]
+
+        llm = _FakeLLMClient(
+            [
+                _FakeMessage(
+                    tool_calls=[
+                        _make_tool_call("c1", "list_workspace_files", "{}"),
+                        _make_tool_call("c2", "list_workspace_files", "{}"),
+                        _make_tool_call("c3", "list_workspace_files", "{}"),
+                    ]
+                )
+            ]
+        )
+        try:
+            await mcp_client.connect()
+            with pytest.raises(RuntimeError, match="超过上限"):
+                await run_agent(
+                    llm,
+                    "deepseek-chat",
+                    mcp_client,
+                    "工具风暴测试",
+                    max_tool_calls_per_step=2,
+                )
+            # 超限时应当在执行任何工具前就被拦截
+            assert called == []
         finally:
             await mcp_client.close()
 

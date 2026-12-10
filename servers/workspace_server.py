@@ -51,7 +51,18 @@ def read_workspace_file(path: str) -> str:
     resolved = candidate.resolve()
     if not resolved.is_relative_to(WORKSPACE_DIR):
         raise ValueError("路径超出工作区范围")
-    elif not resolved.is_file():
+    resolved_rel = resolved.relative_to(WORKSPACE_DIR)
+    for part in resolved_rel.parts:
+        if part.startswith(".") or part =="__pycache__":
+            raise ValueError("不允许访问隐藏文件或受限目录")
+
+    current = WORKSPACE_DIR
+    for part in rel.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("不允许读取符号链接")
+    
+    if not resolved.is_file():
         raise ValueError("文件不存在或不是普通文件")
     elif resolved.stat().st_size > MAX_FILE_BYTES:
         raise ValueError("文件超过大小上限")

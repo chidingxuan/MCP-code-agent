@@ -108,6 +108,25 @@ def test_read_workspace_file_rejects_intermediate_dir_symlink(
         workspace_server.read_workspace_file("dir_link/secret.txt")
 
 
+def test_read_workspace_file_rejects_internal_dir_symlinks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试（对应 lab01）：拦截指向工作区内隐藏目录或普通目录的软链接。"""
+    ws, _ = _build_temp_workspace(tmp_path)
+    secret_dir = ws / ".secret"
+    secret_dir.mkdir()
+    (secret_dir / "api_token.txt").write_text("SECRET_TOKEN=demo", encoding="utf-8")
+    (ws / "pub").symlink_to(secret_dir)
+    (ws / "alias").symlink_to(ws / "sub")
+    monkeypatch.setattr(workspace_server, "WORKSPACE_DIR", ws)
+
+    with pytest.raises(ValueError, match="隐藏文件或受限目录"):
+        workspace_server.read_workspace_file("pub/api_token.txt")
+
+    with pytest.raises(ValueError, match="符号链接"):
+        workspace_server.read_workspace_file("alias/a.py")
+
+
 def test_read_workspace_file_rejects_missing_oversize_and_binary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
