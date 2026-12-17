@@ -5,7 +5,7 @@ description = "基于 MCP 协议从零构建的受控 Coding Agent（教学与�
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "mcp[cli]>=1.0.0",
+    "mcp[cli]>=2.3.0,<3",
     "openai>=1.0.0",
     "python-dotenv>=1.0.0",
 ]

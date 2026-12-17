@@ -20,7 +20,7 @@ from agent.mcp_security import (
     verify_tools_pinning,
 )
 
-LAB02_SERVER = PROJECT_ROOT.parent / "security_labs" / "lab02_poisoned_mcp_server.py"
+LAB02_SERVER = PROJECT_ROOT / "labs" / "lab02_poisoned_mcp_server.py"
 
 
 def test_compute_tool_hash_deterministic_and_sensitive() -> None:
